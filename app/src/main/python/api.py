@@ -2,7 +2,7 @@
 import json, time, urllib.error, urllib.parse, urllib.request
 
 BASE_URL = "https://tgrcode.com/mm2"
-OCW_BASE_URL = "https://opencourse.world"
+OCW_BASE_URL = "https://server.opencourse.world"
 USER_AGENT = "SMM2-Pocket-Companion/0.3 (+https://github.com/arjunchakri/smm2-pocket-companion)"
 _OCW_LAST_REQUEST = 0.0
 _SMM2_ALPHABET = "0123456789BCDFGHJKLMNPQRSTVWXY"
