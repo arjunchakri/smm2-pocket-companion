@@ -16,15 +16,21 @@ def _get(path, params=None):
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if exc.code in (502, 503, 504):
+            raise RuntimeError(
+                "Course World is temporarily unavailable (HTTP %d). "
+                "The MariOver service is returning a gateway error. "
+                "Previously loaded courses may still be available offline." % exc.code
+            )
         try:
             detail = exc.read().decode("utf-8")
         except Exception:
             detail = str(exc)
-        raise RuntimeError("TGRCode API error: " + detail[:300])
+        raise RuntimeError("TGRCode API error (HTTP %d): %s" % (exc.code, detail[:240]))
     except urllib.error.URLError as exc:
-        raise RuntimeError("Could not reach TGRCode API: " + str(exc.reason))
+        raise RuntimeError("Could not reach Course World: " + str(exc.reason))
     except json.JSONDecodeError:
-        raise RuntimeError("The API returned an unreadable response.")
+        raise RuntimeError("Course World returned an unreadable response.")
 
 
 def _normalize_id(value):
@@ -35,10 +41,10 @@ def _normalize_id(value):
 
 
 def _course_list(endpoint, count=20, difficulty="e"):
-    result = _get("/" + endpoint, {
-        "count": max(1, min(int(count), 50)),
-        "difficulty": difficulty
-    })
+    params = {"count": max(1, min(int(count), 50))}
+    if endpoint != "search_new":
+        params["difficulty"] = difficulty
+    result = _get("/" + endpoint, params)
     return result.get("courses", [])
 
 
