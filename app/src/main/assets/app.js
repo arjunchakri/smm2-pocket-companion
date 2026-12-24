@@ -13,43 +13,38 @@ const CACHE_FIELDS=["course_id","name","description","uploader","game_style_name
 function cacheKey(mode,difficulty){return CACHE_PREFIX+mode+":"+difficulty;}
 function saveFeedCache(mode,difficulty,courses,source="TGRCode"){try{const compact=courses.map(course=>{const item={};CACHE_FIELDS.forEach(key=>{if(course[key]!==undefined)item[key]=course[key];});return item;});localStorage.setItem(cacheKey(mode,difficulty),JSON.stringify({savedAt:Date.now(),courses:compact}));}catch(e){}saveCoursesToLibrary(courses,{source,feed:mode+":"+difficulty});}
 function readFeedCache(mode,difficulty){try{const raw=localStorage.getItem(cacheKey(mode,difficulty));if(!raw)return null;const parsed=JSON.parse(raw);return Array.isArray(parsed.courses)?parsed:null;}catch(e){return null;}}
-let libraryDbPromise;
-function openLibrary(){
- if(libraryDbPromise)return libraryDbPromise;
- libraryDbPromise=new Promise((resolve,reject)=>{
-  const request=indexedDB.open("smm2-pocket-library",1);
-  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("courses"))db.createObjectStore("courses",{keyPath:"course_id"});if(!db.objectStoreNames.contains("meta"))db.createObjectStore("meta",{keyPath:"key"});};
-  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error("Could not open local course library."));
- });
- return libraryDbPromise;
+const LIBRARY_MIGRATION_KEY="smm2-pocket-library-migrated-v1";
+function saveCoursesToLibrary(courses,details={}){
+ if(!Array.isArray(courses)||!courses.length||!window.Android)return;
+ const source=details.source||"Course World",feed=details.feed||"search";
+ const enriched=courses.map(course=>({...course,_source:course._source||source}));
+ try{Android.cacheCourses(JSON.stringify(enriched),source,feed);updateSavedCount();}
+ catch(error){console.warn("Could not cache courses in Saved:",error);}
 }
-async function saveCoursesToLibrary(courses,details={}){
- if(!Array.isArray(courses)||!courses.length)return;
+function getSavedCourses(){
+ if(!window.Android)return [];
+ try{return JSON.parse(Android.savedCourses()||"[]");}catch(e){return [];}
+}
+function updateSavedCount(){
+ try{$("saved-count").textContent=String(Android.savedCourseCount());}
+ catch(e){$("saved-count").textContent="—";}
+}
+function migrateLegacyFeedCaches(){
  try{
-  const db=await openLibrary();const tx=db.transaction("courses","readwrite");const store=tx.objectStore("courses");const savedAt=Date.now();
-  courses.forEach(course=>{if(!course||!course.course_id)return;const id=String(course.course_id).replace(/[-_ ]/g,"").toLowerCase();if(!id)return;store.put({...course,course_id:id,_savedAt:savedAt,_source:details.source||"Course World",_feed:details.feed||"search"});});
-  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Library update failed."));});
-  updateSavedCount();
- }catch(error){console.warn("Could not cache course in Saved:",error);}
-}
-async function getSavedCourses(){
- const db=await openLibrary();return await new Promise((resolve,reject)=>{const tx=db.transaction("courses","readonly");const req=tx.objectStore("courses").getAll();req.onsuccess=()=>resolve((req.result||[]).sort((a,b)=>(b._savedAt||0)-(a._savedAt||0)));req.onerror=()=>reject(req.error);});
-}
-async function updateSavedCount(){
- try{$("saved-count").textContent=String((await getSavedCourses()).length);}catch(e){$("saved-count").textContent="—";}
-}
-async function migrateLegacyFeedCaches(){
- try{
-  const db=await openLibrary();const meta=await new Promise((resolve,reject)=>{const tx=db.transaction("meta","readonly");const req=tx.objectStore("meta").get("legacy-feed-cache-migrated");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-  if(meta)return;
-  const legacy=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(!key||!key.startsWith(CACHE_PREFIX))continue;const parsed=readFeedCache(...key.slice(CACHE_PREFIX.length).split(":"));if(parsed&&Array.isArray(parsed.courses))legacy.push(...parsed.courses);}
-  if(legacy.length)await saveCoursesToLibrary(legacy,{source:"Migrated offline cache",feed:"previously cached feed"});
-  const tx=db.transaction("meta","readwrite");tx.objectStore("meta").put({key:"legacy-feed-cache-migrated",value:true});await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  if(localStorage.getItem(LIBRARY_MIGRATION_KEY)==="1"){updateSavedCount();return;}
+  const legacy=[];
+  for(let i=0;i<localStorage.length;i++){
+   const key=localStorage.key(i);if(!key||!key.startsWith(CACHE_PREFIX))continue;
+   const parsed=readFeedCache(...key.slice(CACHE_PREFIX.length).split(":"));
+   if(parsed&&Array.isArray(parsed.courses))legacy.push(...parsed.courses);
+  }
+  if(legacy.length)saveCoursesToLibrary(legacy,{source:"Migrated offline cache",feed:"previously cached feed"});
+  localStorage.setItem(LIBRARY_MIGRATION_KEY,"1");updateSavedCount();
  }catch(e){console.warn("Legacy cache migration failed:",e);}
 }
 async function showSavedCourses(){
  status("Opening your saved course library…");$("course-list").replaceChildren();
- try{await migrateLegacyFeedCaches();const courses=await getSavedCourses();renderCourses(courses);status(courses.length?courses.length+" locally cached courses · available offline":"No cached courses yet. Browse feeds or search for courses to add them here.");updateSavedCount();}
+ try{migrateLegacyFeedCaches();const courses=getSavedCourses();renderCourses(courses);status(courses.length?courses.length+" locally cached courses · available offline":"No cached courses yet. Browse feeds or search for courses to add them here.");updateSavedCount();}
  catch(e){status("Could not open Saved library: "+(e.message||"storage unavailable"));}
 }
 
