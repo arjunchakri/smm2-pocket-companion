@@ -112,9 +112,9 @@ def _course_list(endpoint, count=20, difficulty="e"):
 def list_courses(payload):
     mode, difficulty = payload.get("mode", "popular"), payload.get("difficulty", "e")
     if mode == "ocw":
-        return {"courses": _ocw_courses(payload.get("count", 20), payload.get("offset", 0))}
+        return {"courses": _ocw_courses(payload.get("count", 20), payload.get("offset", 0)), "source": "OpenCourse World"}
     endpoint = {"endless": "search_endless_mode", "new": "search_new"}.get(mode, "search_popular")
-    return {"courses": _course_list(endpoint, payload.get("count", 20), difficulty)}
+    return {"courses": _course_list(endpoint, payload.get("count", 20), difficulty), "source": "TGRCode"}
 
 
 def search_course(payload):
