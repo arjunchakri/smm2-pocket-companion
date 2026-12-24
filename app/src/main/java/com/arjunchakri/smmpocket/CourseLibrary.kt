@@ -4,11 +4,52 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Persistent, deduplicated local catalogue of every course the user has browsed or loaded. */
 class CourseLibrary(context: Context) : SQLiteOpenHelper(context, "smm2-course-library.db", null, 1) {
+    private val courseFilesDir = File(context.filesDir, "course-cache").apply { mkdirs() }
+
+    private fun normalizedCode(code: String): String =
+        code.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.takeIf { it.length == 9 }
+            ?: throw IllegalArgumentException("Invalid course ID.")
+
+    @Synchronized
+    fun cacheCourseFile(code: String, bytes: ByteArray) {
+        require(bytes.size == 376832 && String(bytes, 12, 4, Charsets.US_ASCII) == "SCDL") {
+            "Refusing to cache an invalid SMM2 course file."
+        }
+        val target = File(courseFilesDir, normalizedCode(code) + ".bcd")
+        val temporary = File(courseFilesDir, target.name + ".tmp")
+        temporary.writeBytes(bytes)
+        if (!temporary.renameTo(target)) {
+            target.writeBytes(temporary.readBytes())
+            temporary.delete()
+        }
+        ensureCourse(code)
+    }
+
+    @Synchronized
+    fun cachedCourseFile(code: String): ByteArray? {
+        val file = File(courseFilesDir, normalizedCode(code) + ".bcd")
+        if (!file.isFile || file.length() != 376832L) return null
+        return runCatching { file.readBytes() }.getOrNull()
+    }
+
+    @Synchronized
+    private fun ensureCourse(code: String) {
+        val id = normalizedCode(code)
+        val course = JSONObject().put("course_id", id).put("name", "Downloaded course")
+            .put("description", "Course data is saved on this device.")
+        val values = ContentValues().apply {
+            put("course_id", id); put("course_json", course.toString())
+            put("source", "Local course file"); put("feed", "downloaded")
+            put("saved_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("courses", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+    }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE courses (
