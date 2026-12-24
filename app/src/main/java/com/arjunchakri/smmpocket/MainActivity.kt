@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var saveStorage: SaveStorage
+    private lateinit var courseLibrary: CourseLibrary
     private val worker = Executors.newSingleThreadExecutor()
     private val folderPickerRequest = 4102
 
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         saveStorage = SaveStorage(this)
+        courseLibrary = CourseLibrary(this)
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -157,6 +159,16 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun cacheCourses(coursesJson: String, source: String, feed: String): Int =
+            courseLibrary.saveCourses(coursesJson, source, feed)
+
+        @JavascriptInterface
+        fun savedCourses(): String = courseLibrary.listCourses().toString()
+
+        @JavascriptInterface
+        fun savedCourseCount(): Int = courseLibrary.count()
 
         @JavascriptInterface
         fun chooseSaveFolder() { runOnUiThread { chooseEdenFolder() } }
