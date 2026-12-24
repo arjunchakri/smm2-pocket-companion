@@ -62,95 +62,54 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun getBytesWithRetry(url: String): ByteArray {
+        var lastError: Exception? = null
+        for (attempt in 0..2) {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.setRequestProperty("User-Agent", "curl/8.7.1")
+            try {
+                val status = connection.responseCode
+                if (status == HttpURLConnection.HTTP_OK) {
+                    val bytes = connection.inputStream.use { it.readBytes() }
+                    if (bytes.size == 376832 && String(bytes, 12, 4, Charsets.US_ASCII) == "SCDL") return bytes
+                    throw java.io.IOException("The course server returned data in an unexpected format.")
+                }
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                lastError = java.io.IOException("HTTP $status. ${detail.take(140)}")
+                if (status !in listOf(502, 503, 504, 429)) break
+            } catch (e: Exception) {
+                lastError = e
+            } finally {
+                connection.disconnect()
+            }
+            if (attempt < 2) Thread.sleep(900L * (attempt + 1))
+        }
+        throw java.io.IOException(lastError?.message ?: "Course server is temporarily unavailable.")
+    }
+
     private fun fetchCourseFile(codeInput: String): ByteArray {
         val code = codeInput.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
         require(code.length == 9) { "Enter a valid 9-character course ID." }
-        val connection = URL("https://tgrcode.com/mm2/level_data/${code.lowercase()}")
-            .openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 60000
-        connection.setRequestProperty("User-Agent", "SMM2PocketCompanion/0.2.0")
+        val normalized = code.lowercase()
         try {
-            val status = connection.responseCode
-            if (status != HttpURLConnection.HTTP_OK) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw java.io.IOException("Course server returned HTTP $status. ${detail.take(160)}")
-            }
-            val bytes = connection.inputStream.use { it.readBytes() }
-            require(bytes.size == 376832 && String(bytes, 12, 4, Charsets.US_ASCII) == "SCDL") {
-                "The server response is not a valid SMM2 course file."
-            }
-            return bytes
-        } finally {
-            connection.disconnect()
+            return getBytesWithRetry("https://tgrcode.com/mm2/level_data/$normalized")
+        } catch (directError: Exception) {
+            // The API also exposes a data-ID route; use it as a fallback when the course-code route is unhealthy.
+            try {
+                val metaConnection = URL("https://tgrcode.com/mm2/level_info/$normalized").openConnection() as HttpURLConnection
+                metaConnection.connectTimeout = 15000
+                metaConnection.readTimeout = 20000
+                metaConnection.setRequestProperty("User-Agent", "curl/8.7.1")
+                val metadata = try {
+                    if (metaConnection.responseCode != HttpURLConnection.HTTP_OK) throw java.io.IOException("Course metadata unavailable.")
+                    JSONObject(metaConnection.inputStream.bufferedReader().use { it.readText() })
+                } finally { metaConnection.disconnect() }
+                val dataId = metadata.optLong("data_id", 0L)
+                if (dataId > 0L) return getBytesWithRetry("https://tgrcode.com/mm2/level_data_dataid/$dataId")
+            } catch (_: Exception) { }
+            throw java.io.IOException("TGRCode could not provide this course file (including its data-ID fallback). The API may be temporarily unavailable. Original error: ${directError.message}")
         }
     }
 
-    inner class PythonBridge {
-        @JavascriptInterface
-        fun request(action: String, payload: String, requestId: String) {
-            worker.execute {
-                val response = try {
-                    Python.getInstance().getModule("api").callAttr("dispatch", action, payload).toString()
-                } catch (error: Exception) {
-                    JSONObject().put("ok", false).put("error", error.message ?: "Unexpected error").toString()
-                }
-                runOnUiThread {
-                    webView.evaluateJavascript(
-                        "window.NativeBridge.resolve(" + JSONObject.quote(requestId) + "," +
-                            JSONObject.quote(response) + ")", null
-                    )
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun chooseSaveFolder() { runOnUiThread { chooseEdenFolder() } }
-
-        @JavascriptInterface
-        fun saveStatus(): String = saveStorage.status().toString()
-
-        @JavascriptInterface
-        fun scanSaves(): String = saveStorage.scan().toString()
-
-        @JavascriptInterface
-        fun listBackups(): String = saveStorage.listBackups().toString()
-
-        @JavascriptInterface
-        fun restoreLatestBackup(requestId: String) {
-            worker.execute {
-                val response = try { saveStorage.restoreLatestBackup().toString() }
-                catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Restore failed.").toString() }
-                runOnUiThread {
-                    webView.evaluateJavascript("window.SaveBridge.resolve(" + JSONObject.quote(requestId) + "," +
-                        JSONObject.quote(response) + ")", null)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun downloadAndInjectCourse(courseId: String, slot: Int, requestId: String) {
-            worker.execute {
-                val response = try {
-                    val bytes = fetchCourseFile(courseId)
-                    saveStorage.injectCourse(slot, bytes).toString()
-                } catch (e: Exception) {
-                    JSONObject().put("ok", false).put("error", e.message ?: "Course injection failed.").toString()
-                }
-                runOnUiThread {
-                    webView.evaluateJavascript("window.SaveBridge.resolve(" + JSONObject.quote(requestId) + "," +
-                        JSONObject.quote(response) + ")", null)
-                }
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        worker.shutdown()
-        if (::webView.isInitialized) {
-            webView.removeJavascriptInterface("Android")
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
-}
