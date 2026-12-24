@@ -64,6 +64,7 @@ window.onSaveFolderError=function(message){$("save-status").textContent=message;
 $("choose-save-folder").addEventListener("click",()=>Android.chooseSaveFolder());
 $("scan-saves").addEventListener("click",()=>{try{const r=JSON.parse(Android.scanSaves());$("save-results").replaceChildren();$("save-status").textContent=r.message||r.error||"Scan complete.";if(r.ok&&r.saveFolders){r.saveFolders.forEach(folder=>{const line=el("p","",folder.path+" · "+folder.courseFiles+" course/thumbnail files");$("save-results").append(line);});if(!r.saveFolders.length&&r.scanLimitReached)$("save-results").textContent="Search limit reached. Choose a more specific Eden folder.";}}catch(e){$("save-status").textContent="Could not scan this folder."; }});
 updateSaveStatus();
+migrateLegacyFeedCaches();
 
 const savePending=new Map();
 window.SaveBridge={resolve(id,raw){const done=savePending.get(id);if(!done)return;savePending.delete(id);try{done(JSON.parse(raw));}catch(e){done({ok:false,error:"Could not parse save operation result."});}}};
