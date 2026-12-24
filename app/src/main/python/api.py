@@ -49,17 +49,19 @@ def _smm2_data_id(code):
 
 
 def _ocw_courses(count=20, offset=0):
+    """Read the public OCW course list. Its records follow the server's Meta schema."""
     global _OCW_LAST_REQUEST
     count, offset = max(1, min(int(count), 100)), max(0, int(offset))
     wait = 3.0 - (time.monotonic() - _OCW_LAST_REQUEST)
     if wait > 0:
         time.sleep(wait)
-    url = OCW_BASE_URL + "/api/latest/courses?" + urllib.parse.urlencode({"size": count, "offset": offset})
+    query = urllib.parse.urlencode({"sort": "new", "limit": count, "offset": offset})
+    url = OCW_BASE_URL + "/api/courses?" + query
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     _OCW_LAST_REQUEST = time.monotonic()
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            rows = json.loads(response.read().decode("utf-8"))
+            payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         retry = exc.headers.get("Retry-After") if exc.headers else None
         raise RuntimeError("OpenCourse World returned HTTP %d%s." % (exc.code, ("; retry after "+retry+" seconds") if retry else ""))
@@ -67,31 +69,48 @@ def _ocw_courses(count=20, offset=0):
         raise RuntimeError("Could not reach OpenCourse World: " + str(exc.reason))
     except json.JSONDecodeError:
         raise RuntimeError("OpenCourse World returned an unreadable course list.")
+
+    # The OCW server's API may return a bare array or an object containing courses.
+    rows = payload.get("courses", []) if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise RuntimeError("OpenCourse World returned an unexpected course-list format.")
+
+    themes = {0: "Ground", 1: "Underground", 2: "Underwater", 3: "Ghost House",
+              4: "Airship", 5: "Castle", 6: "Desert", 7: "Snow",
+              8: "Forest", 9: "Sky"}
+    styles = {"1": "Super Mario Bros.", "2": "Super Mario Bros. 3",
+              "3": "Super Mario World", "4": "New Super Mario Bros. U",
+              "5": "Super Mario 3D World"}
     result = []
     for row in rows:
-        if not isinstance(row, dict) or row.get("deleted") or not row.get("endless"):
+        if not isinstance(row, dict):
             continue
-        code = row.get("id")
+        code = row.get("code") or row.get("course_id") or row.get("id")
         if not isinstance(code, str):
             continue
         try:
             data_id, is_maker = _smm2_data_id(code)
         except ValueError:
             continue
-        if is_maker or data_id < 1_000_000_000:
+        if is_maker:
             continue
-        owner = row.get("owner") if isinstance(row.get("owner"), dict) else {}
-        tries, clears = int(row.get("tries") or 0), int(row.get("clears") or 0)
+        maker = row.get("maker") or row.get("uploader") or "Unknown maker"
+        if isinstance(maker, dict):
+            maker_name = maker.get("name") or maker.get("username") or "Unknown maker"
+            maker_code = maker.get("maker_id") or maker.get("code") or ""
+        else:
+            maker_name, maker_code = str(maker), row.get("maker_id") or ""
+        tries, clears = int(row.get("attempts") or 0), int(row.get("clears") or 0)
+        style = row.get("style") or "SMM2"
+        style_name = styles.get(str(style), str(style))
+        theme = row.get("theme")
+        theme_name = themes.get(int(theme), str(theme)) if str(theme).isdigit() else (str(theme) if theme is not None else "Course")
         course = {
-            "course_id": _normalize_id(code), "data_id": data_id,
-            "name": row.get("title") or "Untitled course",
+            "course_id": _normalize_id(code), "data_id": row.get("data_id") or data_id,
+            "name": row.get("name") or "Untitled course",
             "description": row.get("description") or "",
-            "uploader": {"name": owner.get("username") or "Unknown maker",
-                         "code": str(row.get("owner_id") or "").replace("-", "")},
-            "game_style_name": row.get("style") or "SMM2",
-            "theme_name": row.get("theme") or "Course",
+            "uploader": {"name": maker_name, "code": str(maker_code).replace("-", "")},
+            "game_style_name": style_name, "theme_name": theme_name,
             "clears": clears, "attempts": tries,
             "plays": int(row.get("plays") or 0), "likes": int(row.get("likes") or 0),
             "boos": int(row.get("boos") or 0), "source": "OpenCourse World"
@@ -100,7 +119,6 @@ def _ocw_courses(count=20, offset=0):
             course["clear_rate_pretty"] = "%.2f%%" % (100.0 * clears / tries)
         result.append(course)
     return result
-
 
 def _course_list(endpoint, count=20, difficulty="e"):
     params = {"count": max(1, min(int(count), 50))}
