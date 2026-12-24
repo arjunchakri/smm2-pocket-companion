@@ -48,11 +48,99 @@ def _course_list(endpoint, count=20, difficulty="e"):
     return result.get("courses", [])
 
 
-def list_courses(payload):
+
+OCW_BASE_URL = "https://server.opencourse.world"
+OCW_CACHE_SECONDS = 180
+_ocw_cache = {"at": 0, "courses": []}
+
+
+def _ocw_latest_courses(count=20):
+    """Public OpenCourse World catalogue; independent of TGRCode/MariOver."""
+    import time
+    now = time.time()
+    if _ocw_cache["courses"] and now - _ocw_cache["at"] < OCW_CACHE_SECONDS:
+        return _ocw_cache["courses"][:count]
+    url = OCW_BASE_URL + "/api/latest/courses?size=100&offset=0"
+    request = urllib.request.Request(url, headers={"User-Agent": "SMM2PocketCompanion/0.3"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            rows = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError("OpenCourse World latest-course feed is unavailable: " + str(exc))
+    if not isinstance(rows, list):
+        raise RuntimeError("OpenCourse World returned an unexpected course-list format.")
+
+    courses = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("deleted") or not row.get("endless"):
+            continue
+        code = row.get("id")
+        if not isinstance(code, str) or len(code.replace("-", "")) != 9:
+            continue
+        clears = int(row.get("clears") or 0)
+        attempts = int(row.get("tries") or 0)
+        rate = (100.0 * clears / attempts) if attempts else 0.0
+        if attempts < 20:
+            difficulty = "Unrated"
+        elif rate >= 34:
+            difficulty = "Easy"
+        elif rate >= 12:
+            difficulty = "Normal"
+        elif rate >= 3:
+            difficulty = "Expert"
+        else:
+            difficulty = "Super Expert"
+        owner = row.get("owner") or {}
+        courses.append({
+            "course_id": code.replace("-", "").upper(),
+            "name": row.get("title") or "Untitled course",
+            "description": row.get("description") or "",
+            "uploader": {"name": owner.get("username") or "OpenCourse World"},
+            "game_style_name": row.get("style") or "SMM2",
+            "theme_name": row.get("theme") or "Course",
+            "difficulty_name": difficulty,
+            "clear_rate_pretty": ("%.2f%%" % rate) if attempts else "Unrated",
+            "clears": clears,
+            "attempts": attempts,
+            "likes": int(row.get("likes") or 0),
+            "plays": int(row.get("plays") or 0),
+            "uploaded": row.get("created"),
+            "_source": "OpenCourse World",
+            "_data_id": row.get("data_id"),
+        })
+    _ocw_cache["at"] = now
+    _ocw_cache["courses"] = courses
+    return courses[:count]
+
+
+def _list_courses_with_fallback(payload):
     mode = payload.get("mode", "popular")
     difficulty = payload.get("difficulty", "e")
     endpoint = {"endless": "search_endless_mode", "new": "search_new"}.get(mode, "search_popular")
-    return {"courses": _course_list(endpoint, payload.get("count", 20), difficulty)}
+    count = max(1, min(int(payload.get("count", 20)), 50))
+    try:
+        return {"courses": _course_list(endpoint, count, difficulty), "source": "TGRCode"}
+    except Exception as primary_error:
+        try:
+            courses = _ocw_latest_courses(min(count, 50))
+            if not courses:
+                raise RuntimeError("OpenCourse World returned no currently listed Endless courses.")
+            return {
+                "courses": courses,
+                "source": "OpenCourse World",
+                "notice": (
+                    "TGRCode is unavailable. Showing OpenCourse World's latest public courses; "
+                    "this feed does not provide the same Popular/Endless rankings or difficulty filters."
+                ),
+            }
+        except Exception as fallback_error:
+            raise RuntimeError(
+                str(primary_error) + " OpenCourse World fallback also failed: " + str(fallback_error)
+            )
+
+
+def list_courses(payload):
+    return _list_courses_with_fallback(payload)
 
 
 def search_course(payload):
