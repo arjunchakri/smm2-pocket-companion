@@ -198,7 +198,9 @@ class MainActivity : Activity() {
         fun downloadAndInjectCourse(courseId: String, slot: Int, requestId: String) {
             worker.execute {
                 val response = try {
-                    val bytes = fetchCourseFile(courseId)
+                    val bytes = courseLibrary.cachedCourseFile(courseId) ?: fetchCourseFile(courseId).also {
+                        courseLibrary.cacheCourseFile(courseId, it)
+                    }
                     saveStorage.injectCourse(slot, bytes).toString()
                 } catch (e: Exception) {
                     JSONObject().put("ok", false).put("error", e.message ?: "Course injection failed.").toString()
