@@ -55,8 +55,8 @@ def _ocw_courses(count=20, offset=0):
     wait = 3.0 - (time.monotonic() - _OCW_LAST_REQUEST)
     if wait > 0:
         time.sleep(wait)
-    query = urllib.parse.urlencode({"sort": "new", "limit": count, "offset": offset})
-    url = OCW_BASE_URL + "/api/courses?" + query
+    query = urllib.parse.urlencode({"size": count, "offset": offset})
+    url = OCW_BASE_URL + "/api/latest/courses?" + query
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     _OCW_LAST_REQUEST = time.monotonic()
     try:
