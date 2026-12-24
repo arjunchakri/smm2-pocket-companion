@@ -1,0 +1,19 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
+}
+
+android {
+    namespace = "com.arjunchakri.smmpocket"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.arjunchakri.smmpocket"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+}
+
+chaquopy { defaultConfig { version = "3.11" } }
