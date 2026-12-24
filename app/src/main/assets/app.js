@@ -16,3 +16,10 @@ document.querySelectorAll(".segment").forEach(b=>b.addEventListener("click",()=>
 document.querySelectorAll(".difficulty-chip").forEach(b=>b.addEventListener("click",()=>{state.difficulty=b.dataset.difficulty;document.querySelectorAll(".difficulty-chip").forEach(x=>x.classList.toggle("active",x===b));loadCourses();}));
 $("mode-toggle").addEventListener("click",()=>{state.mode=state.mode==="popular"?"endless":"popular";$("mode-toggle").innerHTML=(state.mode==="popular"?"Popular":"Endless")+" <span>⌄</span>";loadCourses();});
 $("search-form").addEventListener("submit",e=>{e.preventDefault();runSearch();});$("refresh").addEventListener("click",loadCourses);$("about-button").addEventListener("click",()=>{$("about").classList.remove("hidden");$("about").scrollIntoView({behavior:"smooth"});});$("close-about").addEventListener("click",()=>$("about").classList.add("hidden"));loadCourses();
+
+function updateSaveStatus(){try{const s=JSON.parse(Android.saveStatus());$("save-status").textContent=s.selected?"Eden folder permission saved.":"No folder selected yet.";}catch(e){$("save-status").textContent="Save-folder access is available on Android.";}}
+window.onSaveFolderSelected=function(ok){$("save-status").textContent=ok?"Folder permission saved. Scan to look for SMM2 save data.":"Folder selection cancelled.";};
+window.onSaveFolderError=function(message){$("save-status").textContent=message;};
+$("choose-save-folder").addEventListener("click",()=>Android.chooseSaveFolder());
+$("scan-saves").addEventListener("click",()=>{try{const r=JSON.parse(Android.scanSaves());$("save-results").replaceChildren();$("save-status").textContent=r.message||r.error||"Scan complete.";if(r.ok&&r.saveFolders){r.saveFolders.forEach(folder=>{const line=el("p","",folder.path+" · "+folder.courseFiles+" course/thumbnail files");$("save-results").append(line);});if(!r.saveFolders.length&&r.scanLimitReached)$("save-results").textContent="Search limit reached. Choose a more specific Eden folder.";}}catch(e){$("save-status").textContent="Could not scan this folder."; }});
+updateSaveStatus();
