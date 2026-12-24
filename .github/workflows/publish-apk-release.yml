@@ -1,4 +1,5 @@
 name: Publish public APK release
+# Rebuild after restoring the complete Android bridge.
 
 on:
   push:
