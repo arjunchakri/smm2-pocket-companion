@@ -114,7 +114,23 @@ def list_courses(payload):
     if mode == "ocw":
         return {"courses": _ocw_courses(payload.get("count", 20), payload.get("offset", 0)), "source": "OpenCourse World"}
     endpoint = {"endless": "search_endless_mode", "new": "search_new"}.get(mode, "search_popular")
-    return {"courses": _course_list(endpoint, payload.get("count", 20), difficulty), "source": "TGRCode"}
+    try:
+        courses = _course_list(endpoint, payload.get("count", 20), difficulty)
+        return {"courses": courses, "source": "TGRCode"}
+    except Exception as tgr_error:
+        # TGRCode may return Cloudflare 502 while the independent OCW feed is healthy.
+        # OCW currently exposes a latest-course feed, not equivalent Popular/New/Endless rankings.
+        try:
+            courses = _ocw_courses(payload.get("count", 20), payload.get("offset", 0))
+        except Exception as ocw_error:
+            raise RuntimeError("TGRCode failed (%s). OpenCourse World fallback also failed (%s)." %
+                               (str(tgr_error), str(ocw_error)))
+        return {
+            "courses": courses,
+            "source": "OpenCourse World",
+            "notice": ("TGRCode is unavailable. Showing the latest OpenCourse World courses "
+                       "(not the selected %s ranking or difficulty filter)." % mode)
+        }
 
 
 def search_course(payload):
