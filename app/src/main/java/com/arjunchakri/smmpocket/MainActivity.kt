@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var saveStorage: SaveStorage
+    private lateinit var courseLibrary: CourseLibrary
     private val worker = Executors.newSingleThreadExecutor()
     private val folderPickerRequest = 4102
 
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         saveStorage = SaveStorage(this)
+        courseLibrary = CourseLibrary(this)
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -89,6 +91,27 @@ class MainActivity : Activity() {
         throw java.io.IOException(lastError?.message ?: "Course server is temporarily unavailable.")
     }
 
+    /** Decode an SMM2 course code to its Nintendo data-store ID (NintendoClients format). */
+    private fun courseCodeToDataId(code: String): Long? {
+        val charset = "0123456789BCDFGHJKLMNPQRSTVWXY"
+        val xor = 0b00010110100000001110000001111100L
+        var number = 0L
+        for (character in code.uppercase().filter { it != '-' }.reversed()) {
+            val digit = charset.indexOf(character)
+            if (digit < 0) return null
+            number = number * 30L + digit
+        }
+        val f = number and 0xFFFL
+        val isMaker = ((number ushr 13) and 1L) == 1L
+        val c = (number ushr 14) and 0xFFFFFL
+        val checksum = (number ushr 34) and 0x3FL
+        val dataId = ((f shl 20) or c) xor xor
+        val valid = (number ushr 40) == 8L &&
+            ((number ushr 12) and 1L) == 1L &&
+            !isMaker && checksum == Math.floorMod(dataId - 31L, 64L)
+        return dataId.takeIf { valid }
+    }
+
     private fun fetchCourseFile(codeInput: String): ByteArray {
         val code = codeInput.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
         require(code.length == 9) { "Enter a valid 9-character course ID." }
@@ -96,6 +119,13 @@ class MainActivity : Activity() {
         try {
             return getBytesWithRetry("https://tgrcode.com/mm2/level_data/$normalized")
         } catch (directError: Exception) {
+            // OpenCourse World serves its own uploaded courses independently of MariOver/TGRCode.
+            val ocwDataId = courseCodeToDataId(normalized)
+            if (ocwDataId != null && ocwDataId >= 1_000_000_000L) {
+                try {
+                    return getBytesWithRetry("https://server.opencourse.world/level_data/$ocwDataId")
+                } catch (_: Exception) { /* Try the original provider's data-id route next. */ }
+            }
             try {
                 val metaConnection = URL("https://tgrcode.com/mm2/level_info/$normalized").openConnection() as HttpURLConnection
                 metaConnection.connectTimeout = 15000
@@ -108,7 +138,7 @@ class MainActivity : Activity() {
                 val dataId = metadata.optLong("data_id", 0L)
                 if (dataId > 0L) return getBytesWithRetry("https://tgrcode.com/mm2/level_data_dataid/$dataId")
             } catch (_: Exception) { }
-            throw java.io.IOException("TGRCode could not provide this course file. The API may be temporarily unavailable. Original error: ${directError.message}")
+            throw java.io.IOException("TGRCode could not provide this course file, and the OpenCourse World fallback could not serve it. It may not be an OpenCourse World upload. Original error: ${directError.message}")
         }
     }
 
@@ -129,6 +159,16 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun cacheCourses(coursesJson: String, source: String, feed: String): Int =
+            courseLibrary.saveCourses(coursesJson, source, feed)
+
+        @JavascriptInterface
+        fun savedCourses(): String = courseLibrary.listCourses().toString()
+
+        @JavascriptInterface
+        fun savedCourseCount(): Int = courseLibrary.count()
 
         @JavascriptInterface
         fun chooseSaveFolder() { runOnUiThread { chooseEdenFolder() } }
@@ -158,7 +198,9 @@ class MainActivity : Activity() {
         fun downloadAndInjectCourse(courseId: String, slot: Int, requestId: String) {
             worker.execute {
                 val response = try {
-                    val bytes = fetchCourseFile(courseId)
+                    val bytes = courseLibrary.cachedCourseFile(courseId) ?: fetchCourseFile(courseId).also {
+                        courseLibrary.cacheCourseFile(courseId, it)
+                    }
                     saveStorage.injectCourse(slot, bytes).toString()
                 } catch (e: Exception) {
                     JSONObject().put("ok", false).put("error", e.message ?: "Course injection failed.").toString()

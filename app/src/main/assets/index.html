@@ -33,7 +33,7 @@
     <section class="browse">
       <div class="section-heading">
         <div><p class="eyebrow">DISCOVER</p><h2>Courses</h2></div>
-        <div class="feed-tabs"><button class="feed-tab active" data-mode="popular">Popular</button><button class="feed-tab" data-mode="new">New</button><button class="feed-tab" data-mode="endless">Endless</button></div>
+        <div class="feed-tabs"><button class="feed-tab active" data-mode="popular">Popular</button><button class="feed-tab" data-mode="new">New</button><button class="feed-tab" data-mode="endless">Endless</button><button class="feed-tab" data-mode="ocw">OpenCourse</button><button class="feed-tab" data-mode="saved">Saved <span id="saved-count">0</span></button></div>
       </div>
       <div class="difficulty">
         <button data-difficulty="e" class="difficulty-chip active">Easy</button>
@@ -55,7 +55,7 @@
       <div class="inject-form"><label for="inject-course-id">Course ID</label><input id="inject-course-id" maxlength="11" placeholder="ABC-DEF-GHI" autocapitalize="characters"><label for="inject-slot">Target slot (0–179)</label><input id="inject-slot" type="number" min="0" max="179" value="0" inputmode="numeric"><button id="inject-course" class="primary-button" type="button">Download &amp; install course <span>↓</span></button><p class="hint">Slots 0–119 are My Courses; 120–179 are Downloaded Courses. Existing slot files are backed up before writing.</p></div><div class="backup-actions"><button id="restore-backup" class="text-button" type="button">Restore latest backup</button><span id="backup-status" class="hint"></span></div><div id="slot-list" class="slot-list"></div><p class="hint">Course data only is installed in this build. Coursebot thumbnails are left unchanged.</p>
     </section>
     <section id="detail" class="detail hidden"></section>
-    <section id="about" class="detail hidden"><p class="eyebrow">ABOUT THIS APP</p><h3>SMM2 Pocket Companion</h3><p>An independent Android adaptation inspired by <strong>SMM2Helper</strong>, the desktop application created by <strong>Kirikaze Chiyuki (@chiyuki0325)</strong>.</p><p>Original project: github.com/chiyuki0325/SMM2Helper</p><p>Course data is provided by TheGreatRambler’s TGRCode / MariOver API.</p><p class="muted">This project is not affiliated with or endorsed by Nintendo.</p><button id="close-about" class="text-button">Close</button></section>
+    <section id="about" class="detail hidden"><p class="eyebrow">ABOUT THIS APP</p><h3>SMM2 Pocket Companion</h3><p>An independent Android adaptation inspired by <strong>SMM2Helper</strong>, the desktop application created by <strong>Kirikaze Chiyuki (@chiyuki0325)</strong>.</p><p>Original project: github.com/chiyuki0325/SMM2Helper</p><p>Course sources: TheGreatRambler’s TGRCode / MariOver API and OpenCourse World’s public latest-course feed. Previously browsed course details are stored locally in Saved.</p><p class="muted">This project is not affiliated with or endorsed by Nintendo.</p><button id="close-about" class="text-button">Close</button></section>
     <footer>Independent community project · Not affiliated with Nintendo</footer>
   </main>
   <script src="app.js"></script>
