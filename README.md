@@ -6,15 +6,17 @@ An Android-first companion for browsing **Super Mario Maker 2 Course World**.
 
 ## Status
 
-**Foundation / first milestone.** This repository contains an Android app shell, mobile-first course browser, and embedded Python API adapter.
+**Active development.** The Android app has a mobile-first course browser, multi-source feed fallback, a persistent Saved library, and basic Eden save-folder integration.
 
-- Browse Popular and Endless Challenge courses.
-- Filter by Easy, Normal, Expert, and Super Expert.
-- Search by Course ID.
-- Search by Maker ID and browse uploaded courses.
-- View basic course and maker details.
+- Browse Popular, New, and Endless Challenge feeds when TGRCode is available.
+- If TGRCode is unavailable, fall back to OpenCourse World's public latest-course catalogue. The fallback is a latest feed, not a replacement for TGRCode's popularity rankings or difficulty filters.
+- Search by Course ID and Maker ID through TGRCode when it is available.
+- Every loaded feed, course lookup, and maker upload is cached in the **Saved** tab.
+- Existing local feed caches are migrated into the Saved library on first launch after this update.
+- Course metadata is stored in a local SQLite database. Course files successfully downloaded for installation are also retained locally and can be installed again without a network connection.
+- Connect an Eden folder and inspect the SMM2 save slots.
 
-Local save-file browsing, course downloads to emulator save slots, Super Worlds, and advanced file management are future milestones—not yet implemented.
+The historical 26.6-million-course archive index, Super Worlds, and complete Coursebot thumbnail/metadata handling are not implemented yet. Course installation currently writes and verifies the course-data file only; it does not update save metadata or generate a new thumbnail.
 
 ## Architecture
 
@@ -42,7 +44,8 @@ The online browser does not request storage permissions. Future local-file featu
 ## Credits & acknowledgements
 
 - **[Kirikaze Chiyuki (@chiyuki0325)](https://github.com/chiyuki0325)** — creator of the original [SMM2Helper desktop application](https://github.com/chiyuki0325/SMM2Helper). Its course-browser workflows and Python API integration are the upstream inspiration for this Android adaptation. Original MIT copyright and license notice retained in [LICENSE](LICENSE).
-- **[TheGreatRambler](https://github.com/TheGreatRambler)** — creator/maintainer of [MariOver / TGRCode SMM2 API](https://github.com/TheGreatRambler/MariOver), which supplies Course World data.
+- **[TheGreatRambler](https://github.com/TheGreatRambler)** — creator/maintainer of [MariOver / TGRCode SMM2 API](https://github.com/TheGreatRambler/MariOver), which supplies Course World data and the historical `mm2_level` dataset.
+- **[OpenCourse World](https://opencourse.world/)** — independent SMM2 community service; its public latest-course feed and course-file endpoint provide a separate fallback for courses hosted there.
 - **[Chaquopy](https://chaquo.com/chaquopy/)** — Python integration for Android.
 - **[Android Open Source Project](https://source.android.com/)** — Android platform and WebView.
 
