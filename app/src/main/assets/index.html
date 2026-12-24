@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10130f">
+  <title>SMM2 Pocket Companion</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">M</div>
+    <div><div class="eyebrow">COURSE WORLD COMPANION</div><h1>SMM2 <span>Pocket</span></h1></div>
+    <button id="refresh" class="icon-button" aria-label="Refresh">↻</button>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">YOUR COURSE WORLD, ON THE GO</p>
+      <h2>Find your next<br><em>great course.</em></h2>
+      <p class="muted">Browse community courses or jump straight to an ID.</p>
+    </section>
+    <section class="search-panel">
+      <div class="segmented">
+        <button class="segment active" data-search="course">Course ID</button>
+        <button class="segment" data-search="maker">Maker ID</button>
+      </div>
+      <form id="search-form">
+        <input id="search-input" autocomplete="off" autocapitalize="characters" placeholder="Enter course ID" maxlength="11">
+        <button class="primary-button" type="submit">Search <span>→</span></button>
+      </form>
+      <p id="search-hint" class="hint">Example: 000-000-000</p>
+    </section>
+    <section class="browse">
+      <div class="section-heading">
+        <div><p class="eyebrow">DISCOVER</p><h2>Courses</h2></div>
+        <button id="mode-toggle" class="mode-toggle">Popular <span>⌄</span></button>
+      </div>
+      <div class="difficulty">
+        <button data-difficulty="e" class="difficulty-chip active">Easy</button>
+        <button data-difficulty="n" class="difficulty-chip">Normal</button>
+        <button data-difficulty="ex" class="difficulty-chip">Expert</button>
+        <button data-difficulty="sex" class="difficulty-chip">Super Expert</button>
+      </div>
+      <div id="status" class="status">Loading courses…</div>
+      <div id="course-list" class="course-list"></div>
+    </section>
+    <section id="detail" class="detail hidden"></section>
+    <footer>Independent community project · Not affiliated with Nintendo</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
