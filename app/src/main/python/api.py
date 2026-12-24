@@ -5,7 +5,7 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = "https://tgrcode.com/mm2"
-USER_AGENT = "SMM2PocketCompanion/0.1.0"
+USER_AGENT = "curl/8.7.1"
 
 
 def _get(path, params=None):
@@ -45,7 +45,7 @@ def _course_list(endpoint, count=20, difficulty="e"):
 def list_courses(payload):
     mode = payload.get("mode", "popular")
     difficulty = payload.get("difficulty", "e")
-    endpoint = "search_endless_mode" if mode == "endless" else "search_popular"
+    endpoint = {"endless": "search_endless_mode", "new": "search_new"}.get(mode, "search_popular")
     return {"courses": _course_list(endpoint, payload.get("count", 20), difficulty)}
 
 
