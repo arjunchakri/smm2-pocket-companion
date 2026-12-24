@@ -121,6 +121,10 @@ class MainActivity : Activity() {
         } catch (directError: Exception) {
             // OpenCourse World serves its own uploaded courses independently of MariOver/TGRCode.
             val ocwDataId = courseCodeToDataId(normalized)
+            // OCW's documented course-data route is keyed by the SMM2 course code.
+            try {
+                return getBytesWithRetry("https://server.opencourse.world/api/courses/$normalized/data")
+            } catch (_: Exception) { /* Try the legacy data-id route below. */ }
             if (ocwDataId != null && ocwDataId >= 1_000_000_000L) {
                 try {
                     return getBytesWithRetry("https://server.opencourse.world/level_data/$ocwDataId")
